@@ -73,6 +73,11 @@ JWT_ALGORITHM = "HS256"
 PLATFORM_FEE_PERCENT = int(os.environ.get('PLATFORM_FEE_PERCENT', '20'))
 CREATOR_SHARE_PERCENT = int(os.environ.get('CREATOR_SHARE_PERCENT', '80'))
 
+# Suby payment methods configuration
+# Set to "CRYPTO" for crypto-only, "CARD,CRYPTO" for both (requires merchant verification)
+# You can change this in .env once card verification is complete
+SUBY_PAYMENT_METHODS = [m.strip() for m in os.environ.get('SUBY_PAYMENT_METHODS', 'CRYPTO').split(',')]
+
 # Frontend URL for constructing redirect URLs
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
 
@@ -533,14 +538,15 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
     async with httpx.AsyncClient(timeout=30.0) as http_client:
         for amount in body.amounts:
             price_cents = str(int(amount * 100))
-            # Try creating product with both CARD and CRYPTO payment methods
+            # Try creating product with configured payment methods
+            # Change SUBY_PAYMENT_METHODS in .env to "CARD,CRYPTO" once card verification is done
             product_data = {
                 "name": f"{body.name} - ${amount}",
                 "priceCents": price_cents,
                 "currency": "USD",
                 "frequencyInDays": None,  # One-time payment, NOT a subscription
                 "platform": "WEB",
-                "paymentMethods": ["CARD", "CRYPTO"]
+                "paymentMethods": SUBY_PAYMENT_METHODS
             }
 
             try:
@@ -552,9 +558,9 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
                         "Content-Type": "application/json"
                     }
                 )
-                result = resp.json() if resp.status_code in (200, 400, 403) else {}
+                result = resp.json() if resp.status_code in (200, 201, 400, 403) else {}
 
-                if resp.status_code == 200 and result.get("success") and result.get("data", {}).get("id"):
+                if resp.status_code in (200, 201) and result.get("success") and result.get("data", {}).get("id"):
                     suby_products[price_cents] = result["data"]["id"]
                     logger.info(f"Created Suby product for ${amount}: {result['data']['id']}")
                 else:
@@ -786,8 +792,11 @@ async def create_payment(body: PaymentCreate):
 
     # Call Suby.fi API to create payment intent
     # Metadata is attached so webhooks can identify this payment
+    # NOTE: Suby requires customerEmail - use payer's email or a placeholder
+    customer_email = session.get("payer_email") or "payer@drainloop.app"
     payment_data = {
         "productId": suby_product_id,
+        "customerEmail": customer_email,
         "externalRef": payment_ref,
         "metadata": {
             "session_id": body.session_id,
@@ -801,9 +810,6 @@ async def create_payment(body: PaymentCreate):
         "cancelUrl": f"{FRONTEND_URL}/session/{body.session_id}?payment=cancelled"
     }
 
-    if session.get("payer_email"):
-        payment_data["customerEmail"] = session["payer_email"]
-
     async with httpx.AsyncClient(timeout=30.0) as http_client:
         try:
             resp = await http_client.post(
@@ -815,7 +821,7 @@ async def create_payment(body: PaymentCreate):
                 }
             )
 
-            if resp.status_code != 200:
+            if resp.status_code not in (200, 201):
                 logger.error(f"Suby payment creation failed: {resp.status_code} - {resp.text}")
                 raise HTTPException(status_code=502, detail="Payment service error")
 

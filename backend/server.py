@@ -550,39 +550,49 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
     async with httpx.AsyncClient(timeout=30.0) as http_client:
         for amount in body.amounts:
             price_cents = str(int(amount * 100))
-            # Try creating product with configured payment methods
-            # Change SUBY_PAYMENT_METHODS in .env to "CARD,CRYPTO" once card verification is done
-            product_data = {
-                "name": f"{body.name} - ${amount}",
-                "priceCents": price_cents,
-                "currency": "USD",
-                "frequencyInDays": None,  # One-time payment, NOT a subscription
-                "platform": "WEB",
-                "paymentMethods": SUBY_PAYMENT_METHODS
-            }
+            product_id = None
 
-            try:
-                resp = await http_client.post(
-                    f"{SUBY_API_URL}/product/create",
-                    json=product_data,
-                    headers={
-                        "x-suby-api-key": SUBY_API_KEY,
-                        "Content-Type": "application/json"
-                    }
-                )
-                result = resp.json() if resp.status_code in (200, 201, 400, 403) else {}
+            # Try with configured methods first, then fallback to CRYPTO-only
+            methods_to_try = [SUBY_PAYMENT_METHODS]
+            # If configured methods include CARD, add CRYPTO-only as fallback
+            if "CARD" in SUBY_PAYMENT_METHODS and ["CRYPTO"] not in methods_to_try:
+                methods_to_try.append(["CRYPTO"])
 
-                if resp.status_code in (200, 201) and result.get("success") and result.get("data", {}).get("id"):
-                    suby_products[price_cents] = result["data"]["id"]
-                    logger.info(f"Created Suby product for ${amount}: {result['data']['id']}")
-                else:
-                    # Log the specific error from Suby
-                    error_msg = result.get("message", f"HTTP {resp.status_code}")
-                    logger.warning(f"Suby product for ${amount}: {error_msg}")
-                    suby_warnings.append(error_msg)
-            except Exception as e:
-                logger.error(f"Error creating Suby product for ${amount}: {e}")
-                suby_warnings.append(str(e))
+            for methods in methods_to_try:
+                product_data = {
+                    "name": f"{body.name} - ${amount}",
+                    "priceCents": price_cents,
+                    "currency": "USD",
+                    "frequencyInDays": None,
+                    "platform": "WEB",
+                    "paymentMethods": methods
+                }
+
+                try:
+                    resp = await http_client.post(
+                        f"{SUBY_API_URL}/product/create",
+                        json=product_data,
+                        headers={
+                            "x-suby-api-key": SUBY_API_KEY,
+                            "Content-Type": "application/json"
+                        }
+                    )
+                    result = resp.json() if resp.status_code in (200, 201, 400, 403) else {}
+
+                    if resp.status_code in (200, 201) and result.get("success") and result.get("data", {}).get("id"):
+                        product_id = result["data"]["id"]
+                        suby_products[price_cents] = product_id
+                        logger.info(f"Created Suby product for ${amount}: {product_id} (methods: {methods})")
+                        break  # Success, no need to try fallback
+                    else:
+                        error_msg = result.get("message", f"HTTP {resp.status_code}")
+                        logger.warning(f"Suby product for ${amount} with {methods}: {error_msg}")
+                        # If CARD verification needed, will try CRYPTO fallback
+                except Exception as e:
+                    logger.error(f"Error creating Suby product for ${amount}: {e}")
+
+            if not product_id:
+                suby_warnings.append(f"Failed to create product for ${amount}")
 
     # Store drain template in MongoDB
     template_doc = {

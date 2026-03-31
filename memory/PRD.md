@@ -1,64 +1,75 @@
-# DrainLoop - Payment Loop Platform PRD
+# DrainLoop - Product Requirements Document
 
 ## Original Problem Statement
-Build a full-stack web application that enables creators to generate "drain-style" payment experiences using looped, user-initiated payments. Suby.fi as payment processor (card + crypto -> USDC payouts).
-
-## Architecture
-- **Backend**: FastAPI (Python) + MongoDB
-- **Frontend**: React + Tailwind CSS + Shadcn UI
-- **Payment Processor**: Suby.fi (API at https://api.suby.fi/api)
-- **Auth**: JWT (email/password) + Emergent Google OAuth
-
-## User Personas
-1. **Creator** - Signs up, creates drain templates, earns from payments, withdraws
-2. **Payer/User** - Opens drain link, starts session, makes repeated payments
+Build a full-stack web application ("DrainLoop") that enables creators to generate "drain-style" payment experiences using looped, user-initiated payments. Suby.fi is the payment processor (Card + Crypto → USDC payouts). Users make manual repeated payments in a session, the platform takes a 20% commission, and creators earn 80% which they can withdraw later.
 
 ## Core Requirements
-- Creators create customizable "drain links" with amount options
-- Users open link, start session, pay repeatedly at their own pace
-- Each payment manually triggered (no auto-debit)
-- Platform takes 20% commission (configurable)
-- Creator earnings tracked internally, withdrawn later
-- Ledger system as source of truth
+- Creator Dashboard to create drains and withdraw earnings
+- Public Session Page for looped payments
+- Admin Panel to process withdrawals
+- Ledger system to track every transaction
+- Backend: FastAPI (Python) + MongoDB. Frontend: React. Dark theme, professional financial aesthetic
 
-## What's Been Implemented (March 31, 2026)
-### Backend
-- [x] Auth: JWT email/password + Emergent Google OAuth
-- [x] Drain templates: CRUD with Suby.fi product creation per amount
-- [x] Sessions: Create/Get/Stop for payment loops
-- [x] Payments: Create via Suby API with checkout URL redirect
-- [x] Webhook handler: HMAC-SHA256 signature verification, duplicate prevention
-- [x] Ledger system: Full transaction tracking with commission split
-- [x] Balance/Withdrawals: Track earnings, manual withdrawal requests
-- [x] Brute force protection, admin seeding, DB indexes
+## User Personas
+- **Creators**: Set up drain templates, share links, earn 80% of payments, withdraw to crypto wallets
+- **Payers**: Visit drain links, make repeated payments in sessions
+- **Admins**: View platform stats, process/reject withdrawal requests
 
-### Frontend
-- [x] Landing page with login/register + Google OAuth
-- [x] Creator Dashboard: Stats, drain management, ledger, withdrawals
-- [x] Public Drain page: Shareable link with session start
-- [x] Session page: Payment loop UI with PAY button, amount selector, stop
-- [x] Dark professional financial services theme
+## Tech Stack
+- Frontend: React SPA, Tailwind CSS, Shadcn UI, Axios
+- Backend: FastAPI, Motor (Async MongoDB), HTTPX (Suby API), PyJWT, bcrypt
+- Database: MongoDB
+- Auth: JWT (email/password) + Emergent Google OAuth
+- Payments: Suby.fi (Crypto; Card pending KYC)
 
-## Known Issues / Setup Required
-- Suby.fi merchant account needs: merchant verification (for CARD payments) + EVM address configuration (for CRYPTO payments) in Suby dashboard
-- Webhooks need Suby dashboard configuration to point to: https://suby-payments.preview.emergentagent.com/api/webhooks/suby
+## Architecture (Post-Refactor)
+```
+/app/backend/
+├── config.py              # Environment variable loading
+├── database.py            # MongoDB connection
+├── server.py              # Slim entry: app setup, middleware, startup
+├── models/schemas.py      # Pydantic request/response models
+├── routes/
+│   ├── auth.py            # Registration, login, logout, refresh, Google OAuth
+│   ├── drains.py          # CRUD for drain templates
+│   ├── sessions.py        # Payment session management
+│   ├── payments.py        # Suby.fi payment creation
+│   ├── webhooks.py        # Webhook handler (Standard Webhooks verification)
+│   ├── balance.py         # Balance, ledger, dashboard stats
+│   ├── profile.py         # Wallet management
+│   ├── withdrawals.py     # Creator withdrawal requests
+│   └── admin.py           # Admin panel endpoints
+└── utils/
+    ├── auth_helpers.py    # Password hashing, JWT, get_current_user
+    └── webhook_verification.py  # Standard Webhooks HMAC-SHA256 verification
+```
+
+## What's Been Implemented
+- [x] JWT + Google OAuth authentication
+- [x] Creator Dashboard (drain creation, stats, withdrawal requests, wallet setup)
+- [x] Public Drain Session Page with payment looping
+- [x] Suby.fi integration (product creation, checkout, webhooks)
+- [x] Ledger system with commission tracking (80/20 split)
+- [x] Admin Panel for platform stats and withdrawal management
+- [x] Webhook signature verification (Standard Webhooks spec)
+- [x] Backend modular refactoring (routes/, models/, utils/)
+- [x] Cookie security fix (secure=True for HTTPS)
+- [x] Dark theme, professional financial aesthetic
+
+## DB Schema
+- `users`: {user_id, email, role, balance, provider, wallet_address, wallet_network}
+- `drain_templates`: {slug, creator_id, name, amounts, mode, max_limit, suby_products, active}
+- `sessions`: {session_id, template_slug, total_spent, payments_count, status}
+- `ledger`: {ledger_id, payment_id, session_id, amount, platform_fee, creator_earning, status}
+- `withdrawals`: {withdrawal_id, creator_id, amount, wallet_address, status}
 
 ## Prioritized Backlog
-### P0 (Critical)
-- Configure Suby.fi merchant verification and EVM wallet address
-- Configure Suby webhook URL in Suby dashboard
+### P1
+- Re-enable CARD payments once Suby.fi KYC/Merchant Verification is complete (update .env: SUBY_PAYMENT_METHODS="CARD,CRYPTO")
 
-### P1 (Important)
-- Real-time session updates (WebSocket/polling instead of page refresh)
-- Email notifications for creators on new payments
-- Drain template editing (currently only create/delete)
+### P2
+- Automated USDC payouts to creators (on-chain or Suby split settlements)
 
-### P2 (Nice to have)
-- Admin panel for managing withdrawals
-- Analytics dashboard (charts, trends)
-- Custom branding per drain template
-- Multi-currency support
-
-## Key Configuration
-- Commission split: PLATFORM_FEE_PERCENT=20, CREATOR_SHARE_PERCENT=80 (in backend .env)
-- Admin: admin@drainloop.com / DrainLoop2024!
+## Admin Access
+- Seeded admin: admin@drainloop.com / DrainLoop2024!
+- Google OAuth admins: lavish20svj@gmail.com, vinayjjoshi.310@gmail.com (manually set in MongoDB)

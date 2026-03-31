@@ -92,43 +92,60 @@ export default function Dashboard() {
   const [withdrawing, setWithdrawing] = useState(false);
 
   /**
-   * Fetch all dashboard data from backend
+   * Fetch all dashboard data from backend.
+   * Each API call is independent - if one fails, others still update.
+   * Also handles JWT token refresh automatically.
    */
-  const fetchDashboard = useCallback(async () => {
-    try {
-      const [statsRes, balanceRes, ledgerRes, wdRes] = await Promise.all([
-        authApi.get("/dashboard/stats"),
-        authApi.get("/balance"),
-        authApi.get("/ledger"),
-        authApi.get("/withdrawals"),
-      ]);
-      setStats(statsRes.data);
-      setBalance(balanceRes.data);
-      setLedger(ledgerRes.data);
-      setWithdrawals(wdRes.data);
-    } catch (e) {
-      if (e.response?.status === 401) {
-        // Try refreshing the token
-        try {
-          await authApi.post("/auth/refresh");
-          // Retry
-          const [statsRes, balanceRes] = await Promise.all([
-            authApi.get("/dashboard/stats"),
-            authApi.get("/balance"),
-          ]);
-          setStats(statsRes.data);
-          setBalance(balanceRes.data);
-        } catch {
-          navigate("/", { replace: true });
+  const fetchDashboard = useCallback(async (isRefresh = false) => {
+    // Helper: makes an API call with automatic token refresh on 401
+    const fetchWithRefresh = async (url) => {
+      try {
+        const res = await authApi.get(url);
+        return res.data;
+      } catch (e) {
+        if (e.response?.status === 401) {
+          // Try refreshing the JWT access token
+          try {
+            await authApi.post("/auth/refresh");
+            const res = await authApi.get(url);
+            return res.data;
+          } catch {
+            // Both token and refresh failed - redirect to login
+            if (!isRefresh) navigate("/", { replace: true });
+            return null;
+          }
         }
+        return null;
       }
-    } finally {
-      setLoadingStats(false);
-    }
+    };
+
+    // Fetch all data independently (one failure doesn't block others)
+    const [statsData, balanceData, ledgerData, wdData] = await Promise.all([
+      fetchWithRefresh("/dashboard/stats"),
+      fetchWithRefresh("/balance"),
+      fetchWithRefresh("/ledger"),
+      fetchWithRefresh("/withdrawals"),
+    ]);
+
+    if (statsData) setStats(statsData);
+    if (balanceData) setBalance(balanceData);
+    if (ledgerData) setLedger(ledgerData);
+    if (wdData) setWithdrawals(wdData);
+
+    setLoadingStats(false);
   }, [navigate]);
 
+  // Initial load
   useEffect(() => {
     fetchDashboard();
+  }, [fetchDashboard]);
+
+  // Auto-refresh dashboard every 15 seconds to pick up new payments
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchDashboard(true);
+    }, 15000);
+    return () => clearInterval(interval);
   }, [fetchDashboard]);
 
   /**

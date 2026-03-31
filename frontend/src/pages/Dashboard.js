@@ -161,6 +161,16 @@ export default function Dashboard() {
       });
 
       toast.success("Drain template created!");
+
+      // Show Suby.fi setup warning if products weren't created
+      if (data.suby_warnings && data.suby_warnings.length > 0) {
+        toast.warning(
+          "Drain created but Suby.fi products need setup. Check your Suby merchant dashboard for: " +
+          data.suby_warnings[0],
+          { duration: 8000 }
+        );
+      }
+
       setCreateOpen(false);
       setDrainName("");
       setDrainAmounts("5, 10, 50");
@@ -188,11 +198,34 @@ export default function Dashboard() {
   };
 
   /**
-   * Copy the drain share URL to clipboard
+   * Copy the drain share URL to clipboard with fallback
    */
   const handleCopyLink = (shareUrl) => {
-    navigator.clipboard.writeText(shareUrl);
-    toast.success("Link copied to clipboard!");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        toast.success("Link copied to clipboard!");
+      }).catch(() => {
+        fallbackCopy(shareUrl);
+      });
+    } else {
+      fallbackCopy(shareUrl);
+    }
+  };
+
+  const fallbackCopy = (text) => {
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    textArea.style.position = "fixed";
+    textArea.style.left = "-9999px";
+    document.body.appendChild(textArea);
+    textArea.select();
+    try {
+      document.execCommand("copy");
+      toast.success("Link copied to clipboard!");
+    } catch {
+      toast.info(`Share link: ${text}`);
+    }
+    document.body.removeChild(textArea);
   };
 
   /**

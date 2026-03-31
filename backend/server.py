@@ -526,10 +526,14 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
 
     # Create Suby.fi products for each amount option
     # Each amount needs its own Suby product (they have fixed prices)
+    # NOTE: If Suby product creation fails (e.g., merchant not verified),
+    # the drain template is still created. Products can be retried later.
     suby_products = {}
+    suby_warnings = []
     async with httpx.AsyncClient(timeout=30.0) as http_client:
         for amount in body.amounts:
             price_cents = str(int(amount * 100))
+            # Try creating product with both CARD and CRYPTO payment methods
             product_data = {
                 "name": f"{body.name} - ${amount}",
                 "priceCents": price_cents,
@@ -548,17 +552,19 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
                         "Content-Type": "application/json"
                     }
                 )
-                if resp.status_code == 200:
-                    result = resp.json()
-                    if result.get("success") and result.get("data", {}).get("id"):
-                        suby_products[price_cents] = result["data"]["id"]
-                        logger.info(f"Created Suby product for ${amount}: {result['data']['id']}")
-                    else:
-                        logger.warning(f"Suby product response for ${amount}: {result}")
+                result = resp.json() if resp.status_code in (200, 400, 403) else {}
+
+                if resp.status_code == 200 and result.get("success") and result.get("data", {}).get("id"):
+                    suby_products[price_cents] = result["data"]["id"]
+                    logger.info(f"Created Suby product for ${amount}: {result['data']['id']}")
                 else:
-                    logger.warning(f"Suby product creation failed for ${amount}: {resp.status_code}")
+                    # Log the specific error from Suby
+                    error_msg = result.get("message", f"HTTP {resp.status_code}")
+                    logger.warning(f"Suby product for ${amount}: {error_msg}")
+                    suby_warnings.append(error_msg)
             except Exception as e:
                 logger.error(f"Error creating Suby product for ${amount}: {e}")
+                suby_warnings.append(str(e))
 
     # Store drain template in MongoDB
     template_doc = {
@@ -580,6 +586,9 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
 
     template_doc.pop("_id", None)
     template_doc["share_url"] = f"{FRONTEND_URL}/drain/{slug}"
+    # Include any Suby warnings so the frontend can show setup instructions
+    if suby_warnings:
+        template_doc["suby_warnings"] = list(set(suby_warnings))
     return template_doc
 
 

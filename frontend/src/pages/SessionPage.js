@@ -83,24 +83,45 @@ export default function SessionPage() {
   }, [fetchSession]);
 
   // Handle return from Suby payment
+  // Start polling to pick up webhook updates (webhook may take a few seconds)
   useEffect(() => {
     const paymentStatus = searchParams.get("payment");
     if (paymentStatus === "success") {
       setPaymentSuccess(true);
-      toast.success("Payment successful! Ready for next loop.");
+      toast.success("Payment successful! Updating...");
       // Clear the query params
       setSearchParams({}, { replace: true });
-      // Refresh session data after a short delay (webhook may take a moment)
-      const timer = setTimeout(() => {
-        fetchSession();
-        setPaymentSuccess(false);
-      }, 2000);
-      return () => clearTimeout(timer);
+
+      // Poll every 3 seconds for up to 30 seconds to catch webhook updates
+      let pollCount = 0;
+      const maxPolls = 10;
+      const pollInterval = setInterval(async () => {
+        pollCount++;
+        try {
+          const { data } = await axios.get(`${API}/sessions/${sessionId}`);
+          setSession(data);
+          setDisplayTotal(data.total_spent || 0);
+          // Stop polling if we detect the payment was processed (total changed)
+          if (data.payment_count > (session?.payment_count || 0)) {
+            clearInterval(pollInterval);
+            setPaymentSuccess(false);
+            toast.success("Payment confirmed and recorded!");
+          }
+        } catch { /* ignore polling errors */ }
+        if (pollCount >= maxPolls) {
+          clearInterval(pollInterval);
+          setPaymentSuccess(false);
+          // One final fetch
+          fetchSession();
+        }
+      }, 3000);
+
+      return () => clearInterval(pollInterval);
     } else if (paymentStatus === "cancelled") {
       toast.error("Payment was cancelled.");
       setSearchParams({}, { replace: true });
     }
-  }, [searchParams, setSearchParams, fetchSession]);
+  }, [searchParams, setSearchParams, fetchSession, sessionId, session?.payment_count]);
 
   /**
    * Handle PAY button click.

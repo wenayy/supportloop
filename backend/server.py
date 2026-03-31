@@ -149,6 +149,18 @@ class PaymentCreate(BaseModel):
 class WithdrawalCreate(BaseModel):
     """Schema for requesting a withdrawal"""
     amount: float
+    wallet_address: str  # EVM or Solana wallet address for USDC payout
+    wallet_network: str = "EVM"  # "EVM" or "SOL"
+
+class WalletUpdate(BaseModel):
+    """Schema for updating creator's default payout wallet"""
+    wallet_address: str
+    wallet_network: str = "EVM"  # "EVM" or "SOL"
+
+class WithdrawalStatusUpdate(BaseModel):
+    """Schema for admin marking a withdrawal as completed/rejected"""
+    status: str  # "completed" or "rejected"
+    tx_hash: Optional[str] = None  # Optional on-chain tx hash as proof
 
 
 # ============================================================
@@ -1150,9 +1162,45 @@ async def get_dashboard_stats(request: Request):
 
 
 # ============================================================
+# WALLET / PROFILE ENDPOINTS
+# Creators save their payout wallet address here.
+# ============================================================
+
+@api_router.get("/profile/wallet")
+async def get_wallet(request: Request):
+    """Get creator's saved payout wallet address"""
+    user = await get_current_user(request)
+    return {
+        "wallet_address": user.get("wallet_address", ""),
+        "wallet_network": user.get("wallet_network", "EVM"),
+    }
+
+@api_router.put("/profile/wallet")
+async def update_wallet(body: WalletUpdate, request: Request):
+    """
+    Save or update creator's default payout wallet.
+    This address is pre-filled in the withdrawal form.
+    """
+    user = await get_current_user(request)
+    if not body.wallet_address or len(body.wallet_address.strip()) < 10:
+        raise HTTPException(status_code=400, detail="Invalid wallet address")
+    if body.wallet_network not in ("EVM", "SOL"):
+        raise HTTPException(status_code=400, detail="Network must be 'EVM' or 'SOL'")
+
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {
+            "wallet_address": body.wallet_address.strip(),
+            "wallet_network": body.wallet_network
+        }}
+    )
+    return {"message": "Wallet updated", "wallet_address": body.wallet_address.strip()}
+
+
+# ============================================================
 # WITHDRAWAL ENDPOINTS
 # Creators can request withdrawals of their earned balance.
-# Withdrawals are processed manually by the platform initially.
+# Withdrawals are processed manually by the platform within 3-5 days.
 # ============================================================
 
 @api_router.post("/withdrawals")
@@ -1160,8 +1208,10 @@ async def create_withdrawal(body: WithdrawalCreate, request: Request):
     """
     Request a withdrawal of creator earnings.
     
+    Requires a wallet address where USDC will be sent.
     The amount is immediately deducted from the creator's balance
     and held as "pending" until the platform manually processes it.
+    Processing time: 3-5 business days.
     """
     user = await get_current_user(request)
 
@@ -1169,15 +1219,23 @@ async def create_withdrawal(body: WithdrawalCreate, request: Request):
         raise HTTPException(status_code=400, detail="Amount must be positive")
     if body.amount > user.get("balance", 0):
         raise HTTPException(status_code=400, detail="Insufficient balance")
+    if not body.wallet_address or len(body.wallet_address.strip()) < 10:
+        raise HTTPException(status_code=400, detail="A valid wallet address is required")
+    if body.wallet_network not in ("EVM", "SOL"):
+        raise HTTPException(status_code=400, detail="Network must be 'EVM' or 'SOL'")
 
     withdrawal_doc = {
         "withdrawal_id": f"wd_{uuid.uuid4().hex[:12]}",
         "creator_id": user["user_id"],
         "creator_email": user["email"],
+        "creator_name": user.get("name", ""),
         "amount": body.amount,
+        "wallet_address": body.wallet_address.strip(),
+        "wallet_network": body.wallet_network,
         "status": "pending",  # Possible: pending, processing, completed, rejected
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "processed_at": None
+        "processed_at": None,
+        "tx_hash": None  # Filled by admin when completed
     }
     await db.withdrawals.insert_one(withdrawal_doc)
 
@@ -1185,6 +1243,15 @@ async def create_withdrawal(body: WithdrawalCreate, request: Request):
     await db.users.update_one(
         {"user_id": user["user_id"]},
         {"$inc": {"balance": -body.amount}}
+    )
+
+    # Also save this wallet as the creator's default
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {
+            "wallet_address": body.wallet_address.strip(),
+            "wallet_network": body.wallet_network
+        }}
     )
 
     withdrawal_doc.pop("_id", None)
@@ -1199,6 +1266,113 @@ async def list_withdrawals(request: Request):
         {"creator_id": user["user_id"]}, {"_id": 0}
     ).sort("created_at", -1).to_list(100)
     return withdrawals
+
+
+# ============================================================
+# ADMIN ENDPOINTS
+# Only accessible by users with role="admin".
+# Used by the platform owner to manage withdrawals.
+# ============================================================
+
+async def require_admin(request: Request) -> dict:
+    """Helper: verify the current user is an admin"""
+    user = await get_current_user(request)
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
+
+@api_router.get("/admin/withdrawals")
+async def admin_list_withdrawals(request: Request, status: Optional[str] = None):
+    """
+    List all withdrawal requests across all creators.
+    Optionally filter by status: pending, processing, completed, rejected
+    """
+    await require_admin(request)
+    query = {}
+    if status:
+        query["status"] = status
+    withdrawals = await db.withdrawals.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return withdrawals
+
+@api_router.put("/admin/withdrawals/{withdrawal_id}")
+async def admin_update_withdrawal(withdrawal_id: str, body: WithdrawalStatusUpdate, request: Request):
+    """
+    Mark a withdrawal as completed or rejected.
+    When completed, optionally include the on-chain tx_hash as proof.
+    When rejected, the amount is returned to the creator's balance.
+    """
+    await require_admin(request)
+
+    if body.status not in ("completed", "rejected"):
+        raise HTTPException(status_code=400, detail="Status must be 'completed' or 'rejected'")
+
+    withdrawal = await db.withdrawals.find_one({"withdrawal_id": withdrawal_id}, {"_id": 0})
+    if not withdrawal:
+        raise HTTPException(status_code=404, detail="Withdrawal not found")
+    if withdrawal["status"] not in ("pending", "processing"):
+        raise HTTPException(status_code=400, detail=f"Cannot update withdrawal with status '{withdrawal['status']}'")
+
+    update_fields = {
+        "status": body.status,
+        "processed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if body.tx_hash:
+        update_fields["tx_hash"] = body.tx_hash
+
+    await db.withdrawals.update_one(
+        {"withdrawal_id": withdrawal_id},
+        {"$set": update_fields}
+    )
+
+    # If rejected, return the amount to the creator's balance
+    if body.status == "rejected":
+        await db.users.update_one(
+            {"user_id": withdrawal["creator_id"]},
+            {"$inc": {"balance": withdrawal["amount"]}}
+        )
+        logger.info(f"Withdrawal {withdrawal_id} rejected, ${withdrawal['amount']} returned to {withdrawal['creator_id']}")
+
+    logger.info(f"Withdrawal {withdrawal_id} marked as {body.status}")
+    return {"message": f"Withdrawal marked as {body.status}", "withdrawal_id": withdrawal_id}
+
+@api_router.get("/admin/stats")
+async def admin_stats(request: Request):
+    """Get platform-wide statistics for the admin dashboard"""
+    await require_admin(request)
+
+    total_users = await db.users.count_documents({})
+    total_templates = await db.drain_templates.count_documents({"active": True})
+    total_sessions = await db.sessions.count_documents({})
+
+    # Platform revenue from ledger
+    revenue_pipeline = [
+        {"$group": {
+            "_id": None,
+            "total_volume": {"$sum": "$amount"},
+            "total_platform_fee": {"$sum": "$platform_fee"},
+            "total_creator_earnings": {"$sum": "$creator_earning"},
+            "total_payments": {"$sum": 1}
+        }}
+    ]
+    revenue = await db.ledger.aggregate(revenue_pipeline).to_list(1)
+
+    # Pending withdrawals
+    pending_wd = await db.withdrawals.aggregate([
+        {"$match": {"status": "pending"}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}, "count": {"$sum": 1}}}
+    ]).to_list(1)
+
+    return {
+        "total_users": total_users,
+        "total_templates": total_templates,
+        "total_sessions": total_sessions,
+        "total_volume": revenue[0]["total_volume"] if revenue else 0,
+        "platform_revenue": revenue[0]["total_platform_fee"] if revenue else 0,
+        "total_creator_earnings": revenue[0]["total_creator_earnings"] if revenue else 0,
+        "total_payments": revenue[0]["total_payments"] if revenue else 0,
+        "pending_withdrawals_amount": pending_wd[0]["total"] if pending_wd else 0,
+        "pending_withdrawals_count": pending_wd[0]["count"] if pending_wd else 0,
+    }
 
 
 # ============================================================

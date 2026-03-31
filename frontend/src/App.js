@@ -17,6 +17,7 @@ import { Toaster } from "sonner";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import LandingPage from "@/pages/LandingPage";
 import Dashboard from "@/pages/Dashboard";
+import AdminPage from "@/pages/AdminPage";
 import DrainPage from "@/pages/DrainPage";
 import SessionPage from "@/pages/SessionPage";
 import AuthCallback from "@/pages/AuthCallback";
@@ -47,6 +48,14 @@ function AppRouter() {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <AdminPage />
           </ProtectedRoute>
         }
       />

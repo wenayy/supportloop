@@ -56,6 +56,9 @@ import {
   MoreVertical,
   CircleDot,
   CheckCircle2,
+  AlertTriangle,
+  Settings,
+  Shield,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -89,7 +92,15 @@ export default function Dashboard() {
   // Withdrawal state
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawWallet, setWithdrawWallet] = useState("");
+  const [withdrawNetwork, setWithdrawNetwork] = useState("EVM");
   const [withdrawing, setWithdrawing] = useState(false);
+
+  // Wallet settings state
+  const [walletSettingsOpen, setWalletSettingsOpen] = useState(false);
+  const [savedWallet, setSavedWallet] = useState("");
+  const [savedNetwork, setSavedNetwork] = useState("EVM");
+  const [savingWallet, setSavingWallet] = useState(false);
 
   /**
    * Fetch all dashboard data from backend.
@@ -120,17 +131,27 @@ export default function Dashboard() {
     };
 
     // Fetch all data independently (one failure doesn't block others)
-    const [statsData, balanceData, ledgerData, wdData] = await Promise.all([
+    const [statsData, balanceData, ledgerData, wdData, walletData] = await Promise.all([
       fetchWithRefresh("/dashboard/stats"),
       fetchWithRefresh("/balance"),
       fetchWithRefresh("/ledger"),
       fetchWithRefresh("/withdrawals"),
+      fetchWithRefresh("/profile/wallet"),
     ]);
 
     if (statsData) setStats(statsData);
     if (balanceData) setBalance(balanceData);
     if (ledgerData) setLedger(ledgerData);
     if (wdData) setWithdrawals(wdData);
+    if (walletData) {
+      setSavedWallet(walletData.wallet_address || "");
+      setSavedNetwork(walletData.wallet_network || "EVM");
+      // Pre-fill withdrawal form with saved wallet
+      if (walletData.wallet_address) {
+        setWithdrawWallet(walletData.wallet_address);
+        setWithdrawNetwork(walletData.wallet_network || "EVM");
+      }
+    }
 
     setLoadingStats(false);
   }, [navigate]);
@@ -246,7 +267,7 @@ export default function Dashboard() {
   };
 
   /**
-   * Request a withdrawal
+   * Request a withdrawal with wallet address
    */
   const handleWithdraw = async () => {
     const amount = parseFloat(withdrawAmount);
@@ -254,10 +275,18 @@ export default function Dashboard() {
       toast.error("Enter a valid amount");
       return;
     }
+    if (!withdrawWallet || withdrawWallet.trim().length < 10) {
+      toast.error("Enter a valid wallet address");
+      return;
+    }
     setWithdrawing(true);
     try {
-      await authApi.post("/withdrawals", { amount });
-      toast.success("Withdrawal requested!");
+      await authApi.post("/withdrawals", {
+        amount,
+        wallet_address: withdrawWallet.trim(),
+        wallet_network: withdrawNetwork,
+      });
+      toast.success("Withdrawal requested! Processing takes 3-5 business days.");
       setWithdrawOpen(false);
       setWithdrawAmount("");
       fetchDashboard();
@@ -265,6 +294,31 @@ export default function Dashboard() {
       toast.error(e.response?.data?.detail || "Withdrawal failed");
     } finally {
       setWithdrawing(false);
+    }
+  };
+
+  /**
+   * Save wallet address to profile
+   */
+  const handleSaveWallet = async () => {
+    if (!savedWallet || savedWallet.trim().length < 10) {
+      toast.error("Enter a valid wallet address");
+      return;
+    }
+    setSavingWallet(true);
+    try {
+      await authApi.put("/profile/wallet", {
+        wallet_address: savedWallet.trim(),
+        wallet_network: savedNetwork,
+      });
+      toast.success("Wallet address saved!");
+      setWalletSettingsOpen(false);
+      setWithdrawWallet(savedWallet.trim());
+      setWithdrawNetwork(savedNetwork);
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to save wallet");
+    } finally {
+      setSavingWallet(false);
     }
   };
 
@@ -298,6 +352,18 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-4">
+            {user?.role === "admin" && (
+              <Button
+                onClick={() => navigate("/admin")}
+                variant="ghost"
+                size="sm"
+                data-testid="admin-link"
+                className="text-amber-400/80 hover:text-amber-400 hover:bg-amber-400/5"
+              >
+                <Shield className="w-4 h-4 mr-1.5" />
+                Admin
+              </Button>
+            )}
             <span className="text-sm text-slate-400 hidden sm:block">
               {user?.name || user?.email}
             </span>
@@ -598,18 +664,39 @@ export default function Dashboard() {
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
                   Available: <span className="text-emerald-400 tabular-nums">${(balance?.balance || 0).toFixed(2)}</span>
+                  {" | "}Processing: 3-5 business days
                 </p>
               </div>
-              <Button
-                onClick={() => setWithdrawOpen(true)}
-                disabled={!balance?.balance || balance.balance <= 0}
-                data-testid="request-withdrawal-button"
-                className="bg-emerald-500 text-emerald-950 hover:bg-emerald-400 font-medium transition-all duration-200 hover:-translate-y-0.5"
-              >
-                <ArrowDownToLine className="w-4 h-4 mr-2" />
-                Withdraw
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => setWalletSettingsOpen(true)}
+                  variant="outline"
+                  data-testid="wallet-settings-button"
+                  className="border-slate-700 text-slate-300 hover:bg-slate-800"
+                >
+                  <Wallet className="w-4 h-4 mr-2" />
+                  {savedWallet ? "Wallet Set" : "Set Wallet"}
+                </Button>
+                <Button
+                  onClick={() => setWithdrawOpen(true)}
+                  disabled={!balance?.balance || balance.balance <= 0}
+                  data-testid="request-withdrawal-button"
+                  className="bg-emerald-500 text-emerald-950 hover:bg-emerald-400 font-medium transition-all duration-200 hover:-translate-y-0.5"
+                >
+                  <ArrowDownToLine className="w-4 h-4 mr-2" />
+                  Withdraw
+                </Button>
+              </div>
             </div>
+
+            {/* Saved wallet display */}
+            {savedWallet && (
+              <div className="mb-4 p-4 border border-slate-800/60 rounded-xl bg-slate-900/30">
+                <p className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-1">Default Payout Wallet</p>
+                <p className="text-sm text-slate-300 font-mono break-all">{savedWallet}</p>
+                <p className="text-xs text-slate-500 mt-1">Network: {savedNetwork}</p>
+              </div>
+            )}
 
             {withdrawals.length === 0 ? (
               <div className="border border-slate-800/60 rounded-xl p-12 text-center">
@@ -628,15 +715,26 @@ export default function Dashboard() {
                     style={{ animationDelay: `${i * 50}ms` }}
                     data-testid={`withdrawal-${wd.withdrawal_id}`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-start justify-between">
                       <div>
                         <p className="text-slate-50 font-medium tabular-nums text-lg">
-                          ${wd.amount.toFixed(2)}
+                          ${wd.amount.toFixed(2)} USDC
                         </p>
-                        <p className="text-xs text-slate-500 mt-1">
+                        {wd.wallet_address && (
+                          <p className="text-xs text-slate-500 font-mono mt-1 break-all max-w-xs">
+                            To: {wd.wallet_address}
+                          </p>
+                        )}
+                        <p className="text-xs text-slate-600 mt-1">
                           {new Date(wd.created_at).toLocaleDateString()} at{" "}
                           {new Date(wd.created_at).toLocaleTimeString()}
+                          {wd.wallet_network && <span className="ml-2">({wd.wallet_network})</span>}
                         </p>
+                        {wd.tx_hash && (
+                          <p className="text-xs text-emerald-400/70 font-mono mt-1">
+                            TX: {wd.tx_hash}
+                          </p>
+                        )}
                       </div>
                       <Badge
                         variant="outline"
@@ -781,41 +879,106 @@ export default function Dashboard() {
         </DialogContent>
       </Dialog>
 
-      {/* Withdraw Dialog */}
+      {/* Withdraw Dialog - with wallet address + warnings */}
       <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
-        <DialogContent className="bg-slate-900 border-slate-800 text-slate-50 sm:max-w-sm"
+        <DialogContent className="bg-slate-900 border-slate-800 text-slate-50 sm:max-w-md"
                        data-testid="withdraw-dialog">
           <DialogHeader>
             <DialogTitle className="text-slate-50 font-[Outfit]">
               Request Withdrawal
             </DialogTitle>
             <DialogDescription className="text-slate-400">
-              Available balance: <span className="text-emerald-400 tabular-nums font-medium">${(balance?.balance || 0).toFixed(2)}</span>
+              Available: <span className="text-emerald-400 tabular-nums font-medium">${(balance?.balance || 0).toFixed(2)}</span>
+              {" | "}Paid out in USDC
             </DialogDescription>
           </DialogHeader>
 
-          <div className="py-2">
-            <label className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-2 block">
-              Amount (USD)
-            </label>
-            <Input
-              type="number"
-              step="0.01"
-              value={withdrawAmount}
-              onChange={(e) => setWithdrawAmount(e.target.value)}
-              placeholder="Enter amount"
-              data-testid="withdraw-amount-input"
-              className="bg-slate-800/50 border-slate-700 text-slate-50 placeholder:text-slate-600 focus:border-emerald-500/50"
-            />
-            <p className="text-xs text-slate-600 mt-2">
-              Withdrawals are processed manually in USDC
-            </p>
+          <div className="space-y-4 py-2">
+            {/* Amount */}
+            <div>
+              <label className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-2 block">
+                Amount (USD)
+              </label>
+              <Input
+                type="number"
+                step="0.01"
+                value={withdrawAmount}
+                onChange={(e) => setWithdrawAmount(e.target.value)}
+                placeholder="Enter amount"
+                data-testid="withdraw-amount-input"
+                className="bg-slate-800/50 border-slate-700 text-slate-50 placeholder:text-slate-600 focus:border-emerald-500/50"
+              />
+            </div>
+
+            {/* Wallet address */}
+            <div>
+              <label className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-2 block">
+                Payout Wallet Address
+              </label>
+              <Input
+                type="text"
+                value={withdrawWallet}
+                onChange={(e) => setWithdrawWallet(e.target.value)}
+                placeholder="0x... or your Solana address"
+                data-testid="withdraw-wallet-input"
+                className="bg-slate-800/50 border-slate-700 text-slate-50 placeholder:text-slate-600 focus:border-emerald-500/50 font-mono text-sm"
+              />
+            </div>
+
+            {/* Network selector */}
+            <div>
+              <label className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-2 block">
+                Network
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWithdrawNetwork("EVM")}
+                  data-testid="network-evm-button"
+                  className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all ${
+                    withdrawNetwork === "EVM"
+                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                      : "bg-slate-800/50 text-slate-400 border border-slate-700 hover:border-slate-600"
+                  }`}
+                >
+                  EVM (Ethereum/BSC/Polygon)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawNetwork("SOL")}
+                  data-testid="network-sol-button"
+                  className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all ${
+                    withdrawNetwork === "SOL"
+                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                      : "bg-slate-800/50 text-slate-400 border border-slate-700 hover:border-slate-600"
+                  }`}
+                >
+                  Solana
+                </button>
+              </div>
+            </div>
+
+            {/* WARNING - Double check address */}
+            <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/20">
+              <div className="flex gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-amber-400 text-xs font-semibold mb-1">
+                    Double-check your wallet address
+                  </p>
+                  <p className="text-amber-400/60 text-xs leading-relaxed">
+                    If the address is incorrect, your funds will not reach you and cannot be recovered. 
+                    Withdrawals are processed within 3-5 business days.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
 
           <DialogFooter>
             <Button
               onClick={handleWithdraw}
-              disabled={withdrawing}
+              disabled={withdrawing || !withdrawWallet}
               data-testid="confirm-withdraw-button"
               className="w-full bg-emerald-500 text-emerald-950 hover:bg-emerald-400 font-semibold"
             >
@@ -827,6 +990,87 @@ export default function Dashboard() {
                   Request Withdrawal
                 </>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Wallet Settings Dialog */}
+      <Dialog open={walletSettingsOpen} onOpenChange={setWalletSettingsOpen}>
+        <DialogContent className="bg-slate-900 border-slate-800 text-slate-50 sm:max-w-md"
+                       data-testid="wallet-settings-dialog">
+          <DialogHeader>
+            <DialogTitle className="text-slate-50 font-[Outfit]">
+              Payout Wallet Settings
+            </DialogTitle>
+            <DialogDescription className="text-slate-400">
+              Set your default wallet address for USDC withdrawals
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-2 block">
+                Wallet Address
+              </label>
+              <Input
+                type="text"
+                value={savedWallet}
+                onChange={(e) => setSavedWallet(e.target.value)}
+                placeholder="0x... or your Solana address"
+                data-testid="saved-wallet-input"
+                className="bg-slate-800/50 border-slate-700 text-slate-50 placeholder:text-slate-600 focus:border-emerald-500/50 font-mono text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs uppercase tracking-[0.2em] font-bold text-slate-500 mb-2 block">
+                Network
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSavedNetwork("EVM")}
+                  data-testid="settings-network-evm"
+                  className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all ${
+                    savedNetwork === "EVM"
+                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                      : "bg-slate-800/50 text-slate-400 border border-slate-700"
+                  }`}
+                >
+                  EVM
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavedNetwork("SOL")}
+                  data-testid="settings-network-sol"
+                  className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all ${
+                    savedNetwork === "SOL"
+                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                      : "bg-slate-800/50 text-slate-400 border border-slate-700"
+                  }`}
+                >
+                  Solana
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/20">
+              <p className="text-amber-400/60 text-xs leading-relaxed">
+                This address will be pre-filled when you request withdrawals.
+                Always double-check before confirming.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              onClick={handleSaveWallet}
+              disabled={savingWallet}
+              data-testid="save-wallet-button"
+              className="w-full bg-emerald-500 text-emerald-950 hover:bg-emerald-400 font-semibold"
+            >
+              {savingWallet ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Wallet Address"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -41,7 +41,7 @@ Build a full-stack web application that enables creators to generate "drain-styl
 
 ## Known Issues / Setup Required
 - Suby.fi merchant account needs: merchant verification (for CARD payments) + EVM address configuration (for CRYPTO payments) in Suby dashboard
-- Webhooks need Suby dashboard configuration to point to: https://drain-usdc.preview.emergentagent.com/api/webhooks/suby
+- Webhooks need Suby dashboard configuration to point to: https://suby-payments.preview.emergentagent.com/api/webhooks/suby
 
 ## Prioritized Backlog
 ### P0 (Critical)

@@ -107,8 +107,7 @@ export default function LandingPage() {
                 </h1>
               </div>
               <p className="text-slate-400 text-sm leading-relaxed">
-                Enable flexible fan support 
-              <p>  Get paid repeatedly with a single shareable link.</p>
+                Enable flexible fan support. Get paid repeatedly with a single shareable link.
               </p>
             </div>
 

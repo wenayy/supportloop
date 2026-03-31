@@ -23,7 +23,7 @@ from datetime import datetime
 from typing import Dict, Any, Optional
 
 class DrainLoopAPITester:
-    def __init__(self, base_url: str = "https://drain-usdc.preview.emergentagent.com"):
+    def __init__(self, base_url: str = "https://suby-payments.preview.emergentagent.com"):
         self.base_url = base_url
         self.api_url = f"{base_url}/api"
         self.session = requests.Session()

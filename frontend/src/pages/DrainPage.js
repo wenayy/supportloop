@@ -117,7 +117,7 @@ export default function DrainPage() {
           <div className="text-center mb-8">
             <div className="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full border border-slate-800/60 bg-slate-900/30">
               <Zap className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="text-xs text-slate-400 font-medium">DrainLoop</span>
+              <span className="text-xs text-slate-400 font-medium">Support Loop</span>
             </div>
           </div>
 
@@ -198,7 +198,7 @@ export default function DrainPage() {
               ) : (
                 <>
                   <Play className="w-5 h-5 mr-2" />
-                  Start Session
+                  Start Supporting
                 </>
               )}
             </Button>

@@ -347,7 +347,7 @@ export default function Dashboard() {
               <Zap className="w-4 h-4 text-slate-950" />
             </div>
             <span className="text-lg font-semibold tracking-tight text-slate-50 font-[Outfit]">
-              DrainLoop
+             SupportLoop
             </span>
           </div>
 
@@ -388,7 +388,7 @@ export default function Dashboard() {
             Dashboard
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            Manage your drain links and track earnings
+            Manage your support links and track earnings
           </p>
         </div>
 
@@ -429,7 +429,7 @@ export default function Dashboard() {
               data-testid="tab-drains"
               className="data-[state=active]:bg-slate-700 data-[state=active]:text-slate-50"
             >
-              My Drains
+              My Links
             </TabsTrigger>
             <TabsTrigger
               value="ledger"
@@ -451,22 +451,22 @@ export default function Dashboard() {
           <TabsContent value="drains">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-medium tracking-tight text-slate-50 font-[Outfit]">
-                Drain Templates
+                Support Templates
               </h2>
               <Button
                 onClick={() => setCreateOpen(true)}
                 data-testid="create-drain-button"
                 className="bg-emerald-500 text-emerald-950 hover:bg-emerald-400 font-medium transition-all duration-200 hover:-translate-y-0.5"
               >
-                <Plus className="w-4 h-4 mr-2" />
-                New Drain
+                <Plus className="w-2 h-4 mr-1" />
+                 New Link
               </Button>
             </div>
 
             {templates.length === 0 ? (
               <div className="border border-slate-800/60 rounded-xl p-12 text-center">
                 <Zap className="w-10 h-10 text-slate-700 mx-auto mb-4" />
-                <p className="text-slate-400 mb-2">No drain templates yet</p>
+                <p className="text-slate-400 mb-2">No support templates yet</p>
                 <p className="text-slate-600 text-sm mb-6">
                   Create your first drain link to start earning
                 </p>
@@ -476,7 +476,7 @@ export default function Dashboard() {
                   className="bg-emerald-500 text-emerald-950 hover:bg-emerald-400"
                 >
                   <Plus className="w-4 h-4 mr-2" />
-                  Create Drain
+                  Create Support
                 </Button>
               </div>
             ) : (

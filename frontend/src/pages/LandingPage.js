@@ -103,11 +103,12 @@ export default function LandingPage() {
                 </div>
                 <h1 className="text-2xl font-semibold tracking-tight text-slate-50 font-[Outfit]"
                     data-testid="brand-logo">
-                  DrainLoop
+                  SupportLoop
                 </h1>
               </div>
               <p className="text-slate-400 text-sm leading-relaxed">
-                Create programmable payment loops. Get paid repeatedly with a single shareable link.
+                Enable flexible fan support 
+              <p>  Get paid repeatedly with a single shareable link.</p>
               </p>
             </div>
 
@@ -281,8 +282,9 @@ export default function LandingPage() {
               <span className="text-emerald-400 font-semibold">Payment Loops</span>
             </h2>
             <p className="text-slate-400 text-base max-w-sm leading-relaxed">
-              Create shareable drain links. Users pay repeatedly at their own pace. 
-              You earn with every loop.
+              Create shareable Support links. 
+             <p>Users pay repeatedly at their own pace. 
+              You earn with every loop.</p> 
             </p>
 
             {/* Feature badges */}

@@ -1,0 +1,125 @@
+{
+  "theme_and_archetype": {
+    "theme": "dark",
+    "archetype": "Archetype 5 (Jewel & Luxury) with Swiss (High-Contrast) influences",
+    "description": "Premium, deep, and mysterious financial services vibe. Designed for 'drain-style' payment looping, it uses deep midnight/slate backgrounds with stark white typography. The interactions feel sleek, tactile, and rewarding, utilizing electric emerald accents to signal successful payments. Dashboards emphasize information density and technical precision."
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Outfit",
+      "body": "Manrope",
+      "import_url": "https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&family=Outfit:wght@300;400;600;800&display=swap"
+    },
+    "rules": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight",
+      "h3": "text-xl sm:text-2xl font-medium tracking-tight",
+      "h4": "text-lg sm:text-xl font-medium",
+      "body": "text-base leading-relaxed text-slate-300 font-manrope",
+      "labels_overlines": "text-xs uppercase tracking-[0.2em] font-bold text-slate-500",
+      "banned_fonts": ["Inter", "Roboto", "Open Sans", "Lato"],
+      "hierarchy_gap_rule": "The jump between a heading and its subheading must not exceed 2 Tailwind steps."
+    }
+  },
+  "colors": {
+    "background": {
+      "app": "bg-slate-950",
+      "card": "bg-slate-900/50",
+      "glass": "bg-slate-950/60"
+    },
+    "text": {
+      "primary": "text-slate-50",
+      "secondary": "text-slate-400",
+      "muted": "text-slate-500",
+      "inverse": "text-slate-950"
+    },
+    "border": {
+      "default": "border-slate-800/60",
+      "focus": "border-emerald-500/50",
+      "divider": "divide-slate-800/50"
+    },
+    "accents": {
+      "primary": "bg-emerald-500 text-emerald-950 hover:bg-emerald-400",
+      "secondary": "bg-slate-800 text-slate-50 hover:bg-slate-700",
+      "destructive": "bg-rose-500/10 text-rose-500 border border-rose-500/20",
+      "success_glow": "drop-shadow-[0_0_15px_rgba(16,185,129,0.4)]"
+    }
+  },
+  "spacing_and_layout": {
+    "philosophy": "Generous spacing. Containers with borders must have internal padding (p-6 or p-8) to prevent text collision.",
+    "grids": {
+      "marketing": "MODE A: The 'Tetris' Grid. Base: grid-cols-1 md:grid-cols-12 gap-8. Highly asymmetrical. Never fill 100% of the grid perfectly.",
+      "dashboard": "MODE B: The 'Control Room' Grid. Base: grid-cols-1 md:grid-cols-4 gap-6. Every pixel utilized, no jagged bottoms. Dense data correlation."
+    },
+    "components_padding": "p-6 md:p-8"
+  },
+  "surfaces_and_micro_themes": {
+    "header": {
+      "style": "Glassmorphism (The 'Crystal' Variant)",
+      "classes": "backdrop-blur-xl bg-slate-950/60 border-b border-slate-800/50 z-50 sticky top-0"
+    },
+    "dashboard_cards": {
+      "style": "Grid Borders (The 'Technical' Look) & Flat",
+      "classes": "bg-transparent border border-slate-800/60 rounded-xl shadow-none hover:shadow-2xl hover:border-slate-700 transition-all duration-300"
+    },
+    "payment_session_module": {
+      "style": "Retro-Futurism (The 'Terminal' Look)",
+      "classes": "bg-slate-950 border border-emerald-500/30 rounded-2xl relative overflow-hidden",
+      "details": "Use subtle scanlines overlay and glowing drop-shadows on the total spent number."
+    }
+  },
+  "pages_structure": {
+    "landing_auth": {
+      "layout": "High visual impact, asymmetrical split. Left side: glassmorphism auth form. Right side: massive floating hero image with blurred background.",
+      "elements": "Hero image overlay must be bg-black/40 to let the financial background shine."
+    },
+    "creator_dashboard": {
+      "layout": "Sidebar navigation + Topbar. Main content uses the Control Room Grid. Top stats (Total Earned, Active Drains), Data Table for Ledger.",
+      "visuals": "Flat, functional, high density. Focus on typography for numbers (tabular-nums)."
+    },
+    "drain_page": {
+      "layout": "Centered bento box focusing purely on the creator profile and the 'Start Session' CTA. Immersive dark background.",
+      "visuals": "Generous negative space. The CTA button should be the only vibrant element on the screen."
+    },
+    "session_page": {
+      "layout": "Fullscreen immersive experience. Large central 'PAY' button. Running total counter massive at the top.",
+      "visuals": "The loop UI needs to feel satisfying. Upon clicking 'Pay', pulse the emerald glow, increment the total with an odometer effect, and reset the button for the next loop. Stop button is subdued."
+    }
+  },
+  "media_and_images": {
+    "hero_background": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/90231a3c-99ae-4bd4-b911-144f5c547d57/images/6a4297982bf6ee46ba67255f37ae75f6a5f3a3dfa921919fc0cebd2ebb18b606.png",
+      "description": "Abstract dark texture, deep slate gradient with glowing emerald line. Use as the absolute background for the Landing/Auth page and Drain Entry page. Must be placed behind a backdrop blur or black/40 overlay."
+    },
+    "hero_graphic": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/90231a3c-99ae-4bd4-b911-144f5c547d57/images/9ba9eb9ef64e5451a8f4a9fafcc350dde7234143e9c4b1952505bbef4743cd1d.png",
+      "description": "Minimalist 3D sleek metallic coin floating above glass pedestal. Use on the Landing page to represent the 'Drain' mechanism visually. Floating animation recommended."
+    },
+    "office_texture": {
+      "url": "https://images.unsplash.com/photo-1561382781-76dd6a2ce0b6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjBkYXJrJTIwb2ZmaWNlfGVufDB8fHx8MTc3NDk1MzEzMnww&ixlib=rb-4.1.0&q=85",
+      "description": "Clear glass pendant lamps. Use as a subtle section background or in the Creator Dashboard empty states, with heavy black overlay."
+    }
+  },
+  "motion_and_interactions": {
+    "hover_states": "All buttons must elevate slightly (-translate-y-0.5) and increase brightness. Text color explicitly set on hover.",
+    "payment_loop": "The core interaction. When the 'Pay' button is clicked, it should have a physical 'press' down (scale-95), emit an emerald glow ring (ring-4 ring-emerald-500/50), and play a subtle micro-interaction. The total counter must use a rolling/odometer animation (framer-motion).",
+    "page_transitions": "Smooth fade-ins. Staggered list animations for dashboard tables."
+  },
+  "accessibility_and_testing": {
+    "contrast": "Ensure all text against the slate-950 background meets 4.5:1 WCAG AA. Emerald-500 text on dark needs checking; use emerald-400 for text if needed.",
+    "testing_attributes": "All interactive and key informational elements MUST include `data-testid` attribute (e.g., data-testid='start-drain-button', data-testid='total-spent-counter')."
+  },
+  "icons": {
+    "library": "lucide-react",
+    "instructions": "Use lucide-react for sharp, modern, consistent strokes. Sizing should match text height (w-5 h-5 for text-base)."
+  },
+  "instructions_to_main_agent": [
+    "Strictly adhere to the dark theme 'Jewel & Luxury' archetype mixed with Swiss Brutalist structure for dashboards.",
+    "Do NOT use pure black (#000000) or generic gray. Use Tailwind's slate scale for that midnight blue/gray depth.",
+    "Use Shadcn UI components but strip away the default 'Vercel' look by applying the custom slate borders and removing excessive card shadows in favor of 1px borders.",
+    "Implement the payment 'Loop' UI as a highly polished, tactile button. The physical feel of clicking it repeatedly is the core product experience.",
+    "Always add data-testid attributes to all buttons, links, forms, and key text fields.",
+    "Use the exact media URLs provided in this JSON; do not use placeholders like via.placeholder.com.",
+    "Ensure 'Outfit' is used for all headings and 'Manrope' for body text. Headings must have tracking-tighter."
+  ]
+}

@@ -31,13 +31,17 @@ export default function DrainPage() {
   const [payerEmail, setPayerEmail] = useState("");
 
   // Fetch drain template by slug
+  const [error, setError] = useState(null);
+
   useEffect(() => {
     const fetchTemplate = async () => {
       try {
         const { data } = await axios.get(`${API}/drains/${slug}`);
         setTemplate(data);
-      } catch {
+      } catch (err) {
         setTemplate(null);
+        setError(err.message || "Failed to connect to API");
+        console.error("API Connection Error:", err);
       } finally {
         setLoading(false);
       }
@@ -76,11 +80,20 @@ export default function DrainPage() {
   if (!template) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-2xl font-semibold text-slate-50 font-[Outfit] mb-2">
+        <div className="text-center px-6">
+          <div className="inline-flex items-center gap-2 mb-4 px-3 py-1 rounded-full border border-red-500/30 bg-red-500/5">
+            <span className="text-xs font-bold text-red-400">Connection Error</span>
+          </div>
+          <h2 className="text-2xl font-semibold text-slate-50 font-[Outfit] mb-2" data-testid="error-title">
             Drain Not Found
           </h2>
-          <p className="text-slate-400">This drain link is invalid or has been deactivated.</p>
+          <p className="text-slate-400 max-w-sm mb-6">
+            We couldn't connect to the backend to find this drain link.
+          </p>
+          <div className="p-4 rounded-lg bg-slate-900/80 border border-slate-800 text-left font-mono text-xs text-red-300">
+            <strong>Diagnostic Error:</strong><br />
+            {error || "Unknown Error"}
+          </div>
         </div>
       </div>
     );

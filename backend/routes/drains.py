@@ -43,8 +43,10 @@ async def create_drain_template(body: DrainTemplateCreate, request: Request):
                 methods_to_try.append(["CRYPTO"])
 
             for methods in methods_to_try:
+                # Add a tiny unique suffix to prevent name collisions on Suby
+                unique_name = f"{body.name} - ${amount} ({uuid.uuid4().hex[:4]})"
                 product_data = {
-                    "name": f"{body.name} - ${amount}",
+                    "name": unique_name,
                     "priceCents": price_cents,
                     "currency": "USD",
                     "frequencyInDays": None,
@@ -115,8 +117,10 @@ async def list_drain_templates(request: Request):
 
 @router.get("/{slug}")
 async def get_drain_template(slug: str):
+    logger.info(f"🔍 Searching for drain template with slug: {slug}")
     template = await db.drain_templates.find_one({"slug": slug}, {"_id": 0})
     if not template:
+        logger.warning(f"❌ Drain template NOT FOUND for slug: {slug}")
         raise HTTPException(status_code=404, detail="Drain template not found")
 
     return {

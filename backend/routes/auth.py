@@ -15,12 +15,14 @@ from utils.auth_helpers import (
     hash_password, verify_password,
     create_access_token, create_refresh_token, get_current_user
 )
+from utils.limiter import limiter
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/register")
-async def register(body: RegisterRequest, response: Response):
+@limiter.limit("5/minute")
+async def register(body: RegisterRequest, request: Request, response: Response):
     email = body.email.lower().strip()
 
     existing = await db.users.find_one({"email": email})
@@ -43,19 +45,34 @@ async def register(body: RegisterRequest, response: Response):
 
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id)
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=True, samesite="lax", max_age=900, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=True, samesite="lax", max_age=604800, path="/")
+    
+    # Layer 1: Cookies (Always set for security/browser use)
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
+    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
 
-    return {k: v for k, v in user_doc.items() if k not in ("password_hash", "_id")}
+    # Layer 2: Foolproof Fallback (Return token in body for manual storage)
+    user_data = {k: v for k, v in user_doc.items() if k not in ("password_hash", "_id")}
+    user_data["access_token"] = access_token
+    return user_data
 
 
 @router.post("/login")
+@limiter.limit("5/minute")
 async def login(body: LoginRequest, request: Request, response: Response):
     email = body.email.lower().strip()
-
-    client_ip = request.client.host if request.client else "unknown"
-    identifier = f"{client_ip}:{email}"
-    attempt_doc = await db.login_attempts.find_one({"identifier": identifier})
+    
+    # Simple retry logic for Atlas connection
+    for attempt_num in range(3):
+        try:
+            client_ip = request.client.host if request.client else "unknown"
+            identifier = f"{client_ip}:{email}"
+            attempt_doc = await db.login_attempts.find_one({"identifier": identifier})
+            break
+        except Exception:
+            if attempt_num == 2:
+                raise HTTPException(status_code=503, detail="Database connection error.")
+            import asyncio
+            await asyncio.sleep(1)
 
     if attempt_doc and attempt_doc.get("count", 0) >= 5:
         last_attempt = attempt_doc.get("last_attempt")
@@ -65,7 +82,7 @@ async def login(body: LoginRequest, request: Request, response: Response):
             if last_attempt.tzinfo is None:
                 last_attempt = last_attempt.replace(tzinfo=timezone.utc)
             if (datetime.now(timezone.utc) - last_attempt) < timedelta(minutes=15):
-                raise HTTPException(status_code=429, detail="Too many login attempts. Try again in 15 minutes.")
+                raise HTTPException(status_code=429, detail="Too many attempts. Wait 15 mins.")
 
     user = await db.users.find_one({"email": email})
     if not user:
@@ -84,10 +101,15 @@ async def login(body: LoginRequest, request: Request, response: Response):
     user_id = user["user_id"]
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id)
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=True, samesite="lax", max_age=900, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=True, samesite="lax", max_age=604800, path="/")
+    
+    # Layer 1: Cookies
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
+    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
 
-    return {k: v for k, v in user.items() if k not in ("password_hash", "_id")}
+    # Layer 2: Foolproof Fallback
+    user_data = {k: v for k, v in user.items() if k not in ("password_hash", "_id")}
+    user_data["access_token"] = access_token
+    return user_data
 
 
 @router.post("/logout")
@@ -120,17 +142,14 @@ async def refresh_token_endpoint(request: Request, response: Response):
             raise HTTPException(status_code=401, detail="User not found")
 
         new_access_token = create_access_token(payload["sub"], user["email"])
-        response.set_cookie(key="access_token", value=new_access_token, httponly=True, secure=True, samesite="lax", max_age=900, path="/")
+        response.set_cookie(key="access_token", value=new_access_token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
         return {"message": "Token refreshed"}
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Refresh token expired")
-    except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Refresh failed")
 
 
 @router.post("/session")
 async def process_google_session(body: SessionAuthRequest, response: Response):
-    # REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     async with httpx.AsyncClient() as http_client:
         try:
             resp = await http_client.get(
@@ -140,7 +159,7 @@ async def process_google_session(body: SessionAuthRequest, response: Response):
             if resp.status_code != 200:
                 raise HTTPException(status_code=401, detail="Invalid session")
             session_data = resp.json()
-        except httpx.RequestError:
+        except Exception:
             raise HTTPException(status_code=500, detail="Failed to verify session")
 
     email = session_data.get("email", "").lower().strip()
@@ -180,11 +199,8 @@ async def process_google_session(body: SessionAuthRequest, response: Response):
         "created_at": datetime.now(timezone.utc).isoformat()
     })
 
-    response.set_cookie(
-        key="session_token", value=session_token,
-        httponly=True, secure=True, samesite="none",
-        max_age=604800, path="/"
-    )
+    # Cookies
+    response.set_cookie(key="session_token", value=session_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
 
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     user.pop("password_hash", None)

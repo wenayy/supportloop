@@ -78,8 +78,10 @@ async def create_payment(body: PaymentCreate):
             )
 
             if resp.status_code not in (200, 201):
-                logger.error(f"Suby payment creation failed: {resp.status_code} - {resp.text}")
-                raise HTTPException(status_code=502, detail="Payment service error")
+                error_body = resp.text
+                print(f"❌ SUBY ERROR: Status {resp.status_code} - {error_body}")
+                logger.error(f"Suby payment creation failed: {resp.status_code} - {error_body}")
+                raise HTTPException(status_code=502, detail=f"Payment service error: {error_body}")
 
             result = resp.json()
             if not result.get("success") or not result.get("data", {}).get("paymentUrl"):
